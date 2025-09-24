@@ -1,0 +1,494 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    name: monitoring
+    thesis-component: "observability"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+  labels:
+    app: prometheus
+    component: configuration
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+      external_labels:
+        cluster: 'nhs-simulation-cluster'
+        environment: 'kubernetes'
+        thesis_deployment: 'true'
+
+    rule_files:
+      - "nhs_thesis_rules.yml"
+      - "nhs_compliance_rules.yml"
+      - "nhs_healthcare_rules.yml"
+
+    scrape_configs:
+      # Prometheus self-monitoring
+      - job_name: 'prometheus'
+        static_configs:
+          - targets: ['localhost:9090']
+
+      # NHS Simulation API
+      - job_name: 'nhs-simulation-api'
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names:
+                - nhs-simulation
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - action: labelmap
+            regex: __meta_kubernetes_pod_label_(.+)
+          - source_labels: [__meta_kubernetes_namespace]
+            action: replace
+            target_label: kubernetes_namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            action: replace
+            target_label: kubernetes_pod_name
+        scrape_interval: 10s
+        scrape_timeout: 10s
+
+      # Kubernetes cluster monitoring
+      - job_name: 'kubernetes-apiservers'
+        kubernetes_sd_configs:
+          - role: endpoints
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_namespace, __meta_kubernetes_service_name, __meta_kubernetes_endpoint_port_name]
+            action: keep
+            regex: default;kubernetes;https
+
+      - job_name: 'kubernetes-nodes'
+        kubernetes_sd_configs:
+          - role: node
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics
+
+      - job_name: 'kubernetes-cadvisor'
+        kubernetes_sd_configs:
+          - role: node
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
+
+  nhs_thesis_rules.yml: |
+    groups:
+      - name: nhs_thesis_objectives
+        interval: 30s
+        rules:
+          # Thesis Objective 1: Infrastructure Scalability
+          - alert: ThesisObjective1_InfrastructureScalabilityFailure
+            expr: nhs_infrastructure_scalability_score < 95
+            for: 2m
+            labels:
+              severity: critical
+              thesis_objective: "infrastructure_scalability"
+              priority: "high"
+            annotations:
+              summary: "Infrastructure Scalability Objective Below Target"
+              description: "Infrastructure scalability scored {{ $value }}% (target: ≥95%)"
+              remediation: "Check auto-scaling configuration and resource limits"
+
+          # Thesis Objective 2: Patient Data Security
+          - alert: ThesisObjective2_PatientDataSecurityFailure
+            expr: nhs_patient_data_security_score < 95
+            for: 1m
+            labels:
+              severity: critical
+              thesis_objective: "patient_data_security"
+              priority: "critical"
+            annotations:
+              summary: "Patient Data Security Objective Below Target"
+              description: "Patient data security scored {{ $value }}% (target: ≥95%)"
+              remediation: "Review encryption, access controls, and FHIR compliance"
+
+          # Thesis Objective 3: Automation Effectiveness
+          - alert: ThesisObjective3_AutomationEffectivenessFailure
+            expr: nhs_automation_effectiveness_score < 90
+            for: 2m
+            labels:
+              severity: warning
+              thesis_objective: "automation_effectiveness"
+              priority: "medium"
+            annotations:
+              summary: "Automation Effectiveness Objective Below Target"
+              description: "Automation effectiveness scored {{ $value }}% (target: ≥90%)"
+              remediation: "Review automated processes and deployment pipelines"
+
+          # Thesis Objective 4: Compliance Monitoring
+          - alert: ThesisObjective4_ComplianceMonitoringFailure
+            expr: nhs_compliance_monitoring_score < 85
+            for: 3m
+            labels:
+              severity: warning
+              thesis_objective: "compliance_monitoring"
+              priority: "medium"
+            annotations:
+              summary: "Compliance Monitoring Objective Below Target"
+              description: "Compliance monitoring scored {{ $value }}% (target: ≥85%)"
+              remediation: "Review compliance framework implementations"
+
+          # Thesis Objective 5: Cloud Native Deployment
+          - alert: ThesisObjective5_CloudNativeDeploymentFailure
+            expr: nhs_cloud_native_deployment_score < 95
+            for: 2m
+            labels:
+              severity: warning
+              thesis_objective: "cloud_native_deployment"
+              priority: "medium"
+            annotations:
+              summary: "Cloud Native Deployment Objective Below Target"
+              description: "Cloud native deployment scored {{ $value }}% (target: ≥95%)"
+              remediation: "Review Kubernetes deployment and cloud-native practices"
+
+          # Overall Thesis Achievement
+          - alert: OverallThesisAchievementFailure
+            expr: avg(nhs_thesis_objective_score) < 90
+            for: 5m
+            labels:
+              severity: critical
+              thesis_objective: "overall_achievement"
+              priority: "critical"
+            annotations:
+              summary: "Overall Thesis Achievement Below Target"
+              description: "Overall thesis achievement is {{ $value }}% (target: ≥90%)"
+              remediation: "Review all thesis objectives and address failing components"
+
+          # Recording rules for thesis objectives
+          - record: nhs_thesis_overall_achievement
+            expr: avg(nhs_thesis_objective_score)
+
+          - record: nhs_thesis_objectives_meeting_target
+            expr: count(nhs_thesis_objective_score >= 90)
+
+          - record: nhs_thesis_critical_objectives_failing
+            expr: count(nhs_thesis_objective_score{objective=~"infrastructure_scalability|patient_data_security"} < 95)
+
+  nhs_compliance_rules.yml: |
+    groups:
+      - name: nhs_compliance_monitoring
+        interval: 60s
+        rules:
+          # UK GDPR Compliance
+          - alert: NHS_GDPR_ComplianceFailure
+            expr: nhs_gdpr_compliance < 80
+            for: 5m
+            labels:
+              severity: critical
+              compliance_framework: "uk_gdpr"
+              legal_requirement: "true"
+            annotations:
+              summary: "UK GDPR Compliance Below Legal Threshold"
+              description: "UK GDPR compliance is {{ $value }}% (minimum: 80%)"
+              legal_risk: "HIGH - Potential regulatory action"
+
+          # NHS Information Governance
+          - alert: NHS_IG_ComplianceFailure
+            expr: nhs_ig_compliance < 80
+            for: 5m
+            labels:
+              severity: critical
+              compliance_framework: "nhs_ig"
+              clinical_risk: "true"
+            annotations:
+              summary: "NHS Information Governance Compliance Failure"
+              description: "NHS IG compliance is {{ $value }}% (minimum: 80%)"
+              clinical_risk: "HIGH - Patient data security compromised"
+
+          # DCB0129 Clinical Safety
+          - alert: NHS_DCB0129_ComplianceFailure
+            expr: nhs_dcb0129_compliance < 80
+            for: 5m
+            labels:
+              severity: critical
+              compliance_framework: "dcb0129"
+              patient_safety: "critical"
+            annotations:
+              summary: "DCB0129 Clinical Safety Compliance Failure"
+              description: "DCB0129 compliance is {{ $value }}% (minimum: 80%)"
+              patient_safety_risk: "CRITICAL - Clinical safety compromised"
+
+          # Overall Compliance Monitoring
+          - alert: NHS_OverallComplianceFailure
+            expr: nhs_overall_compliance_score < 80
+            for: 10m
+            labels:
+              severity: critical
+              compliance_scope: "overall"
+              regulatory_risk: "high"
+            annotations:
+              summary: "Overall NHS Compliance Below Acceptable Threshold"
+              description: "Overall compliance is {{ $value }}% (minimum: 80%)"
+              action_required: "Immediate compliance review and remediation required"
+
+          # Recording rules for compliance
+          - record: nhs_compliance_frameworks_failing
+            expr: count((nhs_gdpr_compliance < 80) or (nhs_ig_compliance < 80) or (nhs_dcb0129_compliance < 80))
+
+          - record: nhs_compliance_average_score
+            expr: (nhs_gdpr_compliance + nhs_ig_compliance + nhs_dcb0129_compliance + nhs_iso27001_compliance + nhs_cyber_essentials_compliance) / 5
+
+  nhs_healthcare_rules.yml: |
+    groups:
+      - name: nhs_healthcare_operations
+        interval: 30s
+        rules:
+          # Patient Data Security
+          - alert: NHS_PatientDataSecurityBreach
+            expr: nhs_security_tests_failed_total > 0
+            for: 1m
+            labels:
+              severity: critical
+              security_domain: "patient_data"
+              immediate_action: "required"
+            annotations:
+              summary: "NHS Patient Data Security Test Failure"
+              description: "{{ $value }} security tests failed"
+              immediate_action: "Investigate security breach immediately"
+
+          # System Health and Availability
+          - alert: NHS_SystemHealthDegraded
+            expr: nhs_system_health_score < 95
+            for: 2m
+            labels:
+              severity: warning
+              operational_impact: "medium"
+            annotations:
+              summary: "NHS System Health Degraded"
+              description: "System health score is {{ $value }}% (target: ≥95%)"
+
+          # FHIR Transaction Monitoring
+          - alert: NHS_FHIRTransactionFailures
+            expr: rate(nhs_fhir_transactions_total{transaction_type="error"}[5m]) > 0.01
+            for: 2m
+            labels:
+              severity: warning
+              fhir_compliance: "at_risk"
+            annotations:
+              summary: "FHIR Transaction Failures Detected"
+              description: "FHIR error rate is {{ $value | humanizePercentage }}"
+
+          # Clinical Alerts Monitoring
+          - alert: NHS_CriticalClinicalAlerts
+            expr: increase(nhs_clinical_alerts_total{severity="critical"}[5m]) > 5
+            for: 1m
+            labels:
+              severity: critical
+              clinical_impact: "high"
+              immediate_response: "required"
+            annotations:
+              summary: "High Volume of Critical Clinical Alerts"
+              description: "{{ $value }} critical clinical alerts in the last 5 minutes"
+
+          # Resource Utilization
+          - alert: NHS_HighResourceUtilization
+            expr: nhs_cpu_usage_percent > 80 or nhs_memory_usage_percent > 85
+            for: 5m
+            labels:
+              severity: warning
+              infrastructure_impact: "medium"
+            annotations:
+              summary: "High Resource Utilization Detected"
+              description: "CPU: {{ nhs_cpu_usage_percent }}%, Memory: {{ nhs_memory_usage_percent }}%"
+
+          # Kubernetes Pod Health
+          - alert: NHS_KubernetesPodRestarts
+            expr: increase(nhs_kubernetes_pod_restarts_total[10m]) > 3
+            for: 2m
+            labels:
+              severity: warning
+              kubernetes_health: "degraded"
+            annotations:
+              summary: "NHS Simulation Pod Frequent Restarts"
+              description: "Pod has restarted {{ $value }} times in the last 10 minutes"
+
+          # Recording rules for healthcare operations
+          - record: nhs_patient_data_processing_rate
+            expr: rate(nhs_patient_records_processed_total[5m])
+
+          - record: nhs_fhir_transaction_success_rate
+            expr: rate(nhs_fhir_transactions_total{transaction_type!="error"}[5m]) / rate(nhs_fhir_transactions_total[5m])
+
+          - record: nhs_system_availability
+            expr: (time() - process_start_time_seconds{job="nhs-simulation-api"}) / time()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app: prometheus
+    component: monitoring
+    thesis-component: "observability"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+        component: monitoring
+    spec:
+      serviceAccountName: prometheus
+      containers:
+      - name: prometheus
+        image: prom/prometheus:v2.48.0
+        args:
+          - '--config.file=/etc/prometheus/prometheus.yml'
+          - '--storage.tsdb.path=/prometheus/'
+          - '--web.console.libraries=/etc/prometheus/console_libraries'
+          - '--web.console.templates=/etc/prometheus/consoles'
+          - '--storage.tsdb.retention.time=7d'
+          - '--web.enable-lifecycle'
+          - '--web.enable-admin-api'
+          - '--storage.tsdb.wal-compression'
+          - '--web.external-url=http://prometheus.monitoring.svc.cluster.local:9090'
+        ports:
+        - containerPort: 9090
+          name: web
+        volumeMounts:
+        - name: prometheus-config
+          mountPath: /etc/prometheus
+        - name: prometheus-storage
+          mountPath: /prometheus
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /-/healthy
+            port: 9090
+          initialDelaySeconds: 30
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /-/ready
+            port: 9090
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: prometheus-config
+        configMap:
+          name: prometheus-config
+      - name: prometheus-storage
+        emptyDir: {}
+      nodeSelector:
+        kubernetes.io/os: linux
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app: prometheus
+    component: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: prometheus
+  labels:
+    app: prometheus
+    component: monitoring
+rules:
+- apiGroups: [""]
+  resources:
+  - nodes
+  - nodes/proxy
+  - services
+  - endpoints
+  - pods
+  verbs: ["get", "list", "watch"]
+- apiGroups:
+  - extensions
+  resources:
+  - ingresses
+  verbs: ["get", "list", "watch"]
+- nonResourceURLs: ["/metrics"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: prometheus
+  labels:
+    app: prometheus
+    component: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: prometheus
+subjects:
+- kind: ServiceAccount
+  name: prometheus
+  namespace: monitoring
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app: prometheus
+    component: monitoring
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-health-probe-request-path: "/-/healthy"
+spec:
+  type: LoadBalancer
+  selector:
+    app: prometheus
+  ports:
+  - name: web
+    port: 9090
+    targetPort: 9090
+    protocol: TCP

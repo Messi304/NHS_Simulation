@@ -1,0 +1,469 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: azure-monitor-config
+  namespace: monitoring
+  labels:
+    app: azure-monitor
+    component: log-analytics
+data:
+  omsagent.conf: |
+    # Azure Monitor Log Analytics Configuration for NHS Simulation
+    <source>
+      @type tail
+      @id nhs_simulation_logs
+      path /var/log/containers/*nhs-simulation*.log
+      pos_file /var/opt/microsoft/omsagent/state/nhs_simulation.log.pos
+      tag oms.container.nhs_simulation
+      format json
+      time_key time
+      time_format %Y-%m-%dT%H:%M:%S.%N%Z
+    </source>
+    
+    <filter oms.container.nhs_simulation>
+      @type kubernetes_metadata
+      @id nhs_simulation_kubernetes_metadata
+      kubernetes_url https://kubernetes.default.svc.cluster.local
+      verify_ssl false
+      cache_size 1000
+      watch true
+    </filter>
+    
+    <filter oms.container.nhs_simulation>
+      @type grep
+      @id nhs_simulation_event_filter
+      <regexp>
+        key log
+        pattern NHS_SIMULATION_EVENT
+      </regexp>
+    </filter>
+    
+    <match oms.container.nhs_simulation>
+      @type out_oms
+      @id nhs_simulation_oms_output
+      log_level info
+      num_threads 2
+      buffer_chunk_limit 10m
+      buffer_type file
+      buffer_path /var/opt/microsoft/omsagent/state/out_oms_nhs_simulation*.buffer
+      buffer_queue_limit 10
+      flush_interval 20s
+      retry_limit 10
+      retry_wait 30s
+      max_retry_wait 9m
+    </match>
+
+  prometheus-config.yaml: |
+    # Prometheus to Azure Monitor Bridge Configuration
+    remote_write:
+      - url: https://uksouth-1.monitoring.azure.com/subscriptions/5adc5f0f-4a6c-43cd-8478-1223ee4f8d50/resourceGroups/rg-RLH-prod-uks/providers/Microsoft.Monitor/accounts/nhsmonitor/metrics/prometheus/write
+        headers:
+          Authorization: "Bearer ${AZURE_ACCESS_TOKEN}"
+        write_relabel_configs:
+          - source_labels: [__name__]
+            regex: 'nhs_.*'
+            action: keep
+          - source_labels: [__name__]
+            target_label: azure_metric_name
+            replacement: '${1}'
+        queue_config:
+          capacity: 10000
+          max_shards: 10
+          min_shards: 1
+          max_samples_per_send: 1000
+          batch_send_deadline: 5s
+          min_backoff: 30ms
+          max_backoff: 100ms
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: azure-workbook-definition
+  namespace: monitoring
+  labels:
+    app: azure-monitor
+    component: workbook
+data:
+  nhs-thesis-workbook.json: |
+    {
+      "version": "Notebook/1.0",
+      "items": [
+        {
+          "type": 1,
+          "content": {
+            "json": "# NHS Healthcare Infrastructure Thesis Objectives Dashboard\n\n## Designing and Automating Cloud Infrastructure for Scalable and Secure Patient Data Management\n### A Case Study of the UK Health System - Edge Hill University\n\nThis dashboard monitors the achievement of all five thesis objectives in real-time using Kubernetes and Azure Monitor."
+          },
+          "name": "title"
+        },
+        {
+          "type": 3,
+          "content": {
+            "version": "KqlItem/1.0",
+            "query": "ContainerLog\n| where LogEntry contains \"NHS_SIMULATION_EVENT\"\n| where TimeGenerated > ago(1h)\n| extend LogData = parse_json(LogEntry)\n| extend EventType = tostring(LogData.event_type)\n| extend ThesisObjective = tostring(LogData.details.thesis_objective)\n| where EventType == \"THESIS_OBJECTIVES_ACCESS\"\n| summarize Count = count() by bin(TimeGenerated, 5m)\n| render timechart",
+            "size": 0,
+            "title": "Thesis Objectives Access Pattern",
+            "timeContext": {
+              "durationMs": 3600000
+            },
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces"
+          },
+          "name": "thesis-access-pattern"
+        },
+        {
+          "type": 3,
+          "content": {
+            "version": "KqlItem/1.0",
+            "query": "InsightsMetrics\n| where Name startswith \"nhs_thesis_objective_score\"\n| where TimeGenerated > ago(1h)\n| extend Objective = tostring(Tags.objective)\n| summarize LatestScore = max(Val) by Objective\n| project Objective, Achievement = strcat(tostring(round(LatestScore, 1)), \"%\")\n| order by LatestScore desc",
+            "size": 0,
+            "title": "Current Thesis Objectives Achievement",
+            "timeContext": {
+              "durationMs": 3600000
+            },
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces",
+            "visualization": "table"
+          },
+          "name": "current-objectives"
+        },
+        {
+          "type": 3,
+          "content": {
+            "version": "KqlItem/1.0",
+            "query": "InsightsMetrics\n| where Name in (\"nhs_gdpr_compliance\", \"nhs_ig_compliance\", \"nhs_dcb0129_compliance\", \"nhs_iso27001_compliance\", \"nhs_cyber_essentials_compliance\")\n| where TimeGenerated > ago(1h)\n| summarize LatestScore = max(Val) by Name\n| extend Framework = case(\n    Name == \"nhs_gdpr_compliance\", \"UK GDPR\",\n    Name == \"nhs_ig_compliance\", \"NHS IG\",\n    Name == \"nhs_dcb0129_compliance\", \"DCB0129\",\n    Name == \"nhs_iso27001_compliance\", \"ISO27001\",\n    Name == \"nhs_cyber_essentials_compliance\", \"Cyber Essentials\",\n    \"Unknown\"\n)\n| project Framework, ComplianceScore = round(LatestScore, 1)\n| order by ComplianceScore desc",
+            "size": 0,
+            "title": "NHS Compliance Framework Scores",
+            "timeContext": {
+              "durationMs": 3600000
+            },
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces",
+            "visualization": "piechart"
+          },
+          "name": "compliance-scores"
+        },
+        {
+          "type": 3,
+          "content": {
+            "version": "KqlItem/1.0",
+            "query": "ContainerLog\n| where LogEntry contains \"NHS_SIMULATION_EVENT\"\n| where TimeGenerated > ago(1h)\n| extend LogData = parse_json(LogEntry)\n| extend EventType = tostring(LogData.event_type)\n| where EventType in (\"SECURITY_TEST\", \"PATIENT_GENERATION\", \"COMPLIANCE_ASSESSMENT\")\n| summarize Count = count() by EventType, bin(TimeGenerated, 5m)\n| render timechart",
+            "size": 0,
+            "title": "Healthcare Operations Activity",
+            "timeContext": {
+              "durationMs": 3600000
+            },
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces"
+          },
+          "name": "operations-activity"
+        },
+        {
+          "type": 3,
+          "content": {
+            "version": "KqlItem/1.0",
+            "query": "InsightsMetrics\n| where Name in (\"nhs_security_tests_total\", \"nhs_security_tests_passed_total\", \"nhs_system_health_score\")\n| where TimeGenerated > ago(1h)\n| summarize LatestValue = max(Val) by Name\n| extend Metric = case(\n    Name == \"nhs_security_tests_total\", \"Total Security Tests\",\n    Name == \"nhs_security_tests_passed_total\", \"Passed Security Tests\",\n    Name == \"nhs_system_health_score\", \"System Health Score (%)\",\n    \"Unknown\"\n)\n| project Metric, Value = round(LatestValue, 0)\n| order by Value desc",
+            "size": 0,
+            "title": "Security and System Health Metrics",
+            "timeContext": {
+              "durationMs": 3600000
+            },
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces",
+            "visualization": "table"
+          },
+          "name": "security-health"
+        },
+        {
+          "type": 3,
+          "content": {
+            "version": "KqlItem/1.0",
+            "query": "InsightsMetrics\n| where Name startswith \"nhs_fhir_transactions_total\"\n| where TimeGenerated > ago(1h)\n| extend TransactionType = tostring(Tags.transaction_type)\n| summarize TotalTransactions = sum(Val) by TransactionType\n| render piechart",
+            "size": 0,
+            "title": "FHIR Transaction Distribution",
+            "timeContext": {
+              "durationMs": 3600000
+            },
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces"
+          },
+          "name": "fhir-transactions"
+        },
+        {
+          "type": 3,
+          "content": {
+            "version": "KqlItem/1.0",
+            "query": "KubePodInventory\n| where Namespace == \"nhs-simulation\"\n| where TimeGenerated > ago(1h)\n| summarize \n    RunningPods = countif(PodStatus == \"Running\"),\n    PendingPods = countif(PodStatus == \"Pending\"),\n    FailedPods = countif(PodStatus == \"Failed\")\n    by bin(TimeGenerated, 5m)\n| render timechart",
+            "size": 0,
+            "title": "Kubernetes Pod Health Status",
+            "timeContext": {
+              "durationMs": 3600000
+            },
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces"
+          },
+          "name": "kubernetes-health"
+        }
+      ],
+      "styleSettings": {},
+      "fallbackResourceIds": [
+        "/subscriptions/5adc5f0f-4a6c-43cd-8478-1223ee4f8d50/resourceGroups/rg-RLH-prod-uks/providers/Microsoft.OperationalInsights/workspaces/rlh-prod-logs-nhs"
+      ]
+    }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: azure-monitor
+  namespace: monitoring
+  labels:
+    app: azure-monitor
+    component: log-analytics
+  annotations:
+    azure.workload.identity/client-id: "managed-identity-client-id"
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: azure-monitor-agent
+  namespace: monitoring
+  labels:
+    app: azure-monitor
+    component: log-analytics
+spec:
+  selector:
+    matchLabels:
+      app: azure-monitor-agent
+  template:
+    metadata:
+      labels:
+        app: azure-monitor-agent
+      annotations:
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: azure-monitor
+      hostNetwork: true
+      hostPID: true
+      containers:
+      - name: omsagent
+        image: mcr.microsoft.com/azuremonitor/containerinsights/ciprod:3.1.4
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          privileged: true
+        env:
+        - name: AKS_RESOURCE_ID
+          value: "/subscriptions/5adc5f0f-4a6c-43cd-8478-1223ee4f8d50/resourceGroups/rg-RLH-prod-uks/providers/Microsoft.ContainerService/managedClusters/rlh-prod-aks-nhs"
+        - name: AKS_REGION
+          value: "uksouth"
+        - name: WSID
+          value: "workspace-id-from-log-analytics"
+        - name: DOMAIN
+          value: "opinsights.azure.com"
+        - name: CONTROLLER_TYPE
+          value: "DaemonSet"
+        - name: NODE_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
+        - name: ACS_RESOURCE_NAME
+          value: "rlh-prod-aks-nhs"
+        - name: AZMON_CLUSTER_LABEL
+          value: "nhs-simulation-cluster"
+        volumeMounts:
+        - name: docker-sock
+          mountPath: /var/run/docker.sock
+          readOnly: true
+        - name: container-hostname
+          mountPath: /etc/hostname
+          readOnly: true
+        - name: host-log
+          mountPath: /var/log
+          readOnly: true
+        - name: container-log
+          mountPath: /var/lib/docker/containers
+          readOnly: true
+        - name: azure-monitor-config
+          mountPath: /etc/opt/microsoft/omsagent/conf/omsagent.d/
+          readOnly: true
+        livenessProbe:
+          exec:
+            command:
+            - /bin/bash
+            - -c
+            - "ps -ef | grep omsagent | grep -v grep"
+          initialDelaySeconds: 60
+          periodSeconds: 60
+        resources:
+          requests:
+            memory: "225Mi"
+            cpu: "150m"
+          limits:
+            memory: "750Mi"
+            cpu: "300m"
+      volumes:
+      - name: docker-sock
+        hostPath:
+          path: /var/run/docker.sock
+      - name: container-hostname
+        hostPath:
+          path: /etc/hostname
+      - name: host-log
+        hostPath:
+          path: /var/log
+      - name: container-log
+        hostPath:
+          path: /var/lib/docker/containers
+      - name: azure-monitor-config
+        configMap:
+          name: azure-monitor-config
+      nodeSelector:
+        kubernetes.io/os: linux
+      tolerations:
+      - operator: "Exists"
+        effect: "NoExecute"
+      - operator: "Exists"
+        effect: "NoSchedule"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: azure-workbook-deployer
+  namespace: monitoring
+  labels:
+    app: azure-monitor
+    component: workbook-deployment
+spec:
+  template:
+    spec:
+      serviceAccountName: azure-monitor
+      containers:
+      - name: workbook-deployer
+        image: mcr.microsoft.com/azure-cli:2.54.0
+        command:
+        - /bin/bash
+        - -c
+        - |
+          # Install required extensions
+          az extension add --name application-insights
+          az extension add --name monitor-control-service
+          
+          # Login using managed identity
+          az login --identity
+          
+          # Deploy Azure Workbook for thesis objectives
+          az monitor app-insights workbook create \
+            --resource-group "rg-RLH-prod-uks" \
+            --name "NHS-Thesis-Objectives-Workbook" \
+            --display-name "NHS Thesis Objectives Achievement Dashboard" \
+            --description "Real-time monitoring of thesis objectives achievement in Kubernetes deployment" \
+            --tags thesis=true healthcare=true kubernetes=true \
+            --serialized-data @/config/nhs-thesis-workbook.json
+          
+          # Create custom metrics and alerts
+          az monitor metrics alert create \
+            --name "NHS-Thesis-Achievement-Alert" \
+            --resource-group "rg-RLH-prod-uks" \
+            --scopes "/subscriptions/5adc5f0f-4a6c-43cd-8478-1223ee4f8d50/resourceGroups/rg-RLH-prod-uks/providers/Microsoft.ContainerService/managedClusters/rlh-prod-aks-nhs" \
+            --condition "avg customMetrics/nhs_thesis_overall_achievement < 90" \
+            --description "Alert when overall thesis achievement drops below 90%" \
+            --evaluation-frequency 5m \
+            --window-size 10m \
+            --severity 2
+          
+          echo "Azure Monitor integration deployment completed successfully"
+        env:
+        - name: AZURE_CLIENT_ID
+          value: "managed-identity-client-id"
+        - name: AZURE_SUBSCRIPTION_ID
+          value: "5adc5f0f-4a6c-43cd-8478-1223ee4f8d50"
+        - name: AZURE_RESOURCE_GROUP
+          value: "rg-RLH-prod-uks"
+        volumeMounts:
+        - name: workbook-config
+          mountPath: /config
+          readOnly: true
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "200m"
+      volumes:
+      - name: workbook-config
+        configMap:
+          name: azure-workbook-definition
+      restartPolicy: OnFailure
+  backoffLimit: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: azure-monitor-metrics
+  namespace: monitoring
+  labels:
+    app: azure-monitor
+    component: metrics-bridge
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+spec:
+  type: ClusterIP
+  selector:
+    app: azure-monitor-metrics-bridge
+  ports:
+  - name: metrics
+    port: 8080
+    targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: azure-monitor-metrics-bridge
+  namespace: monitoring
+  labels:
+    app: azure-monitor
+    component: metrics-bridge
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: azure-monitor-metrics-bridge
+  template:
+    metadata:
+      labels:
+        app: azure-monitor-metrics-bridge
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      serviceAccountName: azure-monitor
+      containers:
+      - name: metrics-bridge
+        image: mcr.microsoft.com/azuremonitor/prometheus-config-merger:v1.0.0
+        ports:
+        - containerPort: 8080
+          name: metrics
+        env:
+        - name: AZURE_SUBSCRIPTION_ID
+          value: "5adc5f0f-4a6c-43cd-8478-1223ee4f8d50"
+        - name: AZURE_RESOURCE_GROUP
+          value: "rg-RLH-prod-uks"
+        - name: AZURE_MONITOR_WORKSPACE
+          value: "rlh-prod-logs-nhs"
+        - name: PROMETHEUS_CONFIG_PATH
+          value: "/config/prometheus-config.yaml"
+        volumeMounts:
+        - name: prometheus-config
+          mountPath: /config
+          readOnly: true
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "50m"
+          limits:
+            memory: "256Mi"
+            cpu: "100m"
+      volumes:
+      - name: prometheus-config
+        configMap:
+          name: azure-monitor-config

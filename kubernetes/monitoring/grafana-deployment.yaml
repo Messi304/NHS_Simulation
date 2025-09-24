@@ -1,0 +1,715 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: monitoring
+  labels:
+    app: grafana
+    component: datasources
+data:
+  prometheus.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus.monitoring.svc.cluster.local:9090
+        isDefault: true
+        editable: true
+        jsonData:
+          timeInterval: "30s"
+          queryTimeout: "60s"
+          httpMethod: "POST"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-config
+  namespace: monitoring
+  labels:
+    app: grafana
+    component: dashboards-config
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: 'NHS Thesis Objectives'
+        orgId: 1
+        folder: 'NHS Thesis Dashboards'
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards/thesis
+      - name: 'NHS Compliance Monitoring'
+        orgId: 1
+        folder: 'NHS Compliance'
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards/compliance
+      - name: 'NHS Healthcare Operations'
+        orgId: 1
+        folder: 'NHS Operations'
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards/operations
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-thesis-dashboard
+  namespace: monitoring
+  labels:
+    app: grafana
+    component: thesis-dashboard
+data:
+  nhs-thesis-objectives.json: |
+    {
+      "dashboard": {
+        "id": null,
+        "title": "NHS Thesis Objectives Achievement Dashboard",
+        "tags": ["nhs", "thesis", "objectives", "healthcare", "kubernetes"],
+        "style": "dark",
+        "timezone": "browser",
+        "panels": [
+          {
+            "id": 1,
+            "title": "Overall Thesis Achievement",
+            "type": "stat",
+            "targets": [
+              {
+                "expr": "avg(nhs_thesis_objective_score)",
+                "legendFormat": "Overall Achievement",
+                "refId": "A"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "unit": "percent",
+                "min": 0,
+                "max": 100,
+                "thresholds": {
+                  "steps": [
+                    {"color": "red", "value": 0},
+                    {"color": "yellow", "value": 80},
+                    {"color": "green", "value": 90}
+                  ]
+                },
+                "mappings": [],
+                "displayName": "Overall Achievement"
+              }
+            },
+            "gridPos": {"h": 8, "w": 6, "x": 0, "y": 0},
+            "options": {
+              "reduceOptions": {
+                "values": false,
+                "calcs": ["lastNotNull"],
+                "fields": ""
+              },
+              "orientation": "auto",
+              "textMode": "auto",
+              "colorMode": "value",
+              "graphMode": "area",
+              "justifyMode": "auto"
+            }
+          },
+          {
+            "id": 2,
+            "title": "Individual Thesis Objectives",
+            "type": "gauge",
+            "targets": [
+              {
+                "expr": "nhs_thesis_objective_score{objective=\"infrastructure_scalability\"}",
+                "legendFormat": "Infrastructure Scalability",
+                "refId": "A"
+              },
+              {
+                "expr": "nhs_thesis_objective_score{objective=\"patient_data_security\"}",
+                "legendFormat": "Patient Data Security",
+                "refId": "B"
+              },
+              {
+                "expr": "nhs_thesis_objective_score{objective=\"automation_effectiveness\"}",
+                "legendFormat": "Automation Effectiveness",
+                "refId": "C"
+              },
+              {
+                "expr": "nhs_thesis_objective_score{objective=\"compliance_monitoring\"}",
+                "legendFormat": "Compliance Monitoring",
+                "refId": "D"
+              },
+              {
+                "expr": "nhs_thesis_objective_score{objective=\"cloud_native_deployment\"}",
+                "legendFormat": "Cloud Native Deployment",
+                "refId": "E"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "min": 0,
+                "max": 100,
+                "unit": "percent",
+                "thresholds": {
+                  "steps": [
+                    {"color": "red", "value": 0},
+                    {"color": "yellow", "value": 80},
+                    {"color": "green", "value": 90}
+                  ]
+                }
+              }
+            },
+            "gridPos": {"h": 8, "w": 18, "x": 6, "y": 0},
+            "options": {
+              "orientation": "auto",
+              "showThresholdLabels": false,
+              "showThresholdMarkers": true
+            }
+          },
+          {
+            "id": 3,
+            "title": "Thesis Objectives Over Time",
+            "type": "timeseries",
+            "targets": [
+              {
+                "expr": "nhs_infrastructure_scalability_score",
+                "legendFormat": "Infrastructure Scalability",
+                "refId": "A"
+              },
+              {
+                "expr": "nhs_patient_data_security_score",
+                "legendFormat": "Patient Data Security",
+                "refId": "B"
+              },
+              {
+                "expr": "nhs_automation_effectiveness_score",
+                "legendFormat": "Automation Effectiveness",
+                "refId": "C"
+              },
+              {
+                "expr": "nhs_compliance_monitoring_score",
+                "legendFormat": "Compliance Monitoring",
+                "refId": "D"
+              },
+              {
+                "expr": "nhs_cloud_native_deployment_score",
+                "legendFormat": "Cloud Native Deployment",
+                "refId": "E"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "unit": "percent",
+                "min": 0,
+                "max": 100,
+                "custom": {
+                  "drawStyle": "line",
+                  "lineInterpolation": "linear",
+                  "lineWidth": 2,
+                  "fillOpacity": 10,
+                  "gradientMode": "none",
+                  "spanNulls": false,
+                  "insertNulls": false,
+                  "showPoints": "auto",
+                  "pointSize": 5,
+                  "stacking": {"mode": "none", "group": "A"},
+                  "axisPlacement": "auto",
+                  "axisLabel": "",
+                  "axisColorMode": "text",
+                  "scaleDistribution": {"type": "linear"},
+                  "hideFrom": {"legend": false, "tooltip": false, "vis": false},
+                  "thresholdsStyle": {"mode": "off"}
+                },
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {"color": "green", "value": null},
+                    {"color": "red", "value": 80}
+                  ]
+                }
+              }
+            },
+            "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8},
+            "options": {
+              "tooltip": {"mode": "single", "sort": "none"},
+              "legend": {
+                "displayMode": "visible",
+                "placement": "bottom",
+                "calcs": []
+              }
+            }
+          },
+          {
+            "id": 4,
+            "title": "System Health & Performance",
+            "type": "timeseries",
+            "targets": [
+              {
+                "expr": "nhs_system_health_score",
+                "legendFormat": "System Health Score",
+                "refId": "A"
+              },
+              {
+                "expr": "nhs_cpu_usage_percent",
+                "legendFormat": "CPU Usage %",
+                "refId": "B"
+              },
+              {
+                "expr": "nhs_memory_usage_percent",
+                "legendFormat": "Memory Usage %",
+                "refId": "C"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "unit": "percent",
+                "min": 0,
+                "max": 100
+              }
+            },
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+            "options": {
+              "tooltip": {"mode": "multi", "sort": "none"},
+              "legend": {"displayMode": "visible", "placement": "bottom"}
+            }
+          },
+          {
+            "id": 5,
+            "title": "Security & Compliance Status",
+            "type": "table",
+            "targets": [
+              {
+                "expr": "nhs_security_tests_total",
+                "legendFormat": "Total Security Tests",
+                "refId": "A",
+                "format": "table",
+                "instant": true
+              },
+              {
+                "expr": "nhs_security_tests_passed_total",
+                "legendFormat": "Tests Passed",
+                "refId": "B",
+                "format": "table",
+                "instant": true
+              },
+              {
+                "expr": "nhs_overall_compliance_score",
+                "legendFormat": "Overall Compliance",
+                "refId": "C",
+                "format": "table",
+                "instant": true
+              }
+            ],
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+            "options": {
+              "showHeader": true
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "align": "auto",
+                  "displayMode": "auto"
+                }
+              }
+            }
+          },
+          {
+            "id": 6,
+            "title": "FHIR Transaction Metrics",
+            "type": "stat",
+            "targets": [
+              {
+                "expr": "sum(rate(nhs_fhir_transactions_total[5m]))",
+                "legendFormat": "FHIR Transactions/sec",
+                "refId": "A"
+              },
+              {
+                "expr": "sum(nhs_patient_records_processed_total)",
+                "legendFormat": "Total Patient Records",
+                "refId": "B"
+              }
+            ],
+            "gridPos": {"h": 6, "w": 12, "x": 0, "y": 24},
+            "options": {
+              "reduceOptions": {
+                "values": false,
+                "calcs": ["lastNotNull"],
+                "fields": ""
+              },
+              "orientation": "horizontal",
+              "textMode": "auto",
+              "colorMode": "value"
+            }
+          },
+          {
+            "id": 7,
+            "title": "Clinical Alerts & Operational Metrics",
+            "type": "stat",
+            "targets": [
+              {
+                "expr": "sum(increase(nhs_clinical_alerts_total[1h]))",
+                "legendFormat": "Clinical Alerts (1h)",
+                "refId": "A"
+              },
+              {
+                "expr": "sum(increase(nhs_appointment_bookings_total[1h]))",
+                "legendFormat": "Appointment Bookings (1h)",
+                "refId": "B"
+              }
+            ],
+            "gridPos": {"h": 6, "w": 12, "x": 12, "y": 24},
+            "options": {
+              "reduceOptions": {
+                "values": false,
+                "calcs": ["lastNotNull"],
+                "fields": ""
+              },
+              "orientation": "horizontal",
+              "textMode": "auto",
+              "colorMode": "value"
+            }
+          },
+          {
+            "id": 8,
+            "title": "Kubernetes Pod Status",
+            "type": "timeseries",
+            "targets": [
+              {
+                "expr": "count(kube_pod_status_phase{namespace=\"nhs-simulation\", phase=\"Running\"})",
+                "legendFormat": "Running Pods",
+                "refId": "A"
+              },
+              {
+                "expr": "sum(rate(nhs_kubernetes_pod_restarts_total[10m]))",
+                "legendFormat": "Pod Restart Rate",
+                "refId": "B"
+              }
+            ],
+            "gridPos": {"h": 6, "w": 24, "x": 0, "y": 30},
+            "options": {
+              "tooltip": {"mode": "multi", "sort": "none"},
+              "legend": {"displayMode": "visible", "placement": "bottom"}
+            }
+          }
+        ],
+        "time": {
+          "from": "now-1h",
+          "to": "now"
+        },
+        "refresh": "10s"
+      }
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-compliance-dashboard
+  namespace: monitoring
+  labels:
+    app: grafana
+    component: compliance-dashboard
+data:
+  nhs-compliance-monitoring.json: |
+    {
+      "dashboard": {
+        "id": null,
+        "title": "NHS Compliance Monitoring Dashboard",
+        "tags": ["nhs", "compliance", "gdpr", "governance", "security"],
+        "style": "dark",
+        "timezone": "browser",
+        "panels": [
+          {
+            "id": 1,
+            "title": "Overall Compliance Score",
+            "type": "gauge",
+            "targets": [
+              {
+                "expr": "nhs_overall_compliance_score",
+                "legendFormat": "Overall Compliance",
+                "refId": "A"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "min": 0,
+                "max": 100,
+                "unit": "percent",
+                "thresholds": {
+                  "steps": [
+                    {"color": "red", "value": 0},
+                    {"color": "yellow", "value": 70},
+                    {"color": "green", "value": 85}
+                  ]
+                }
+              }
+            },
+            "gridPos": {"h": 8, "w": 8, "x": 0, "y": 0}
+          },
+          {
+            "id": 2,
+            "title": "Compliance Framework Breakdown",
+            "type": "piechart",
+            "targets": [
+              {
+                "expr": "nhs_gdpr_compliance",
+                "legendFormat": "UK GDPR",
+                "refId": "A"
+              },
+              {
+                "expr": "nhs_ig_compliance",
+                "legendFormat": "NHS IG",
+                "refId": "B"
+              },
+              {
+                "expr": "nhs_dcb0129_compliance",
+                "legendFormat": "DCB0129",
+                "refId": "C"
+              },
+              {
+                "expr": "nhs_iso27001_compliance",
+                "legendFormat": "ISO27001",
+                "refId": "D"
+              },
+              {
+                "expr": "nhs_cyber_essentials_compliance",
+                "legendFormat": "Cyber Essentials",
+                "refId": "E"
+              }
+            ],
+            "gridPos": {"h": 8, "w": 8, "x": 8, "y": 0},
+            "options": {
+              "reduceOptions": {
+                "values": false,
+                "calcs": ["lastNotNull"],
+                "fields": ""
+              },
+              "pieType": "pie",
+              "tooltip": {"mode": "single", "sort": "none"},
+              "legend": {
+                "displayMode": "visible",
+                "placement": "right"
+              }
+            }
+          },
+          {
+            "id": 3,
+            "title": "Compliance Trends",
+            "type": "timeseries",
+            "targets": [
+              {
+                "expr": "nhs_gdpr_compliance",
+                "legendFormat": "UK GDPR",
+                "refId": "A"
+              },
+              {
+                "expr": "nhs_ig_compliance",
+                "legendFormat": "NHS IG",
+                "refId": "B"
+              },
+              {
+                "expr": "nhs_dcb0129_compliance",
+                "legendFormat": "DCB0129",
+                "refId": "C"
+              },
+              {
+                "expr": "nhs_iso27001_compliance",
+                "legendFormat": "ISO27001",
+                "refId": "D"
+              },
+              {
+                "expr": "nhs_cyber_essentials_compliance",
+                "legendFormat": "Cyber Essentials",
+                "refId": "E"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "unit": "percent",
+                "min": 70,
+                "max": 100
+              }
+            },
+            "gridPos": {"h": 8, "w": 8, "x": 16, "y": 0}
+          },
+          {
+            "id": 4,
+            "title": "Security Test Results",
+            "type": "stat",
+            "targets": [
+              {
+                "expr": "nhs_security_tests_passed_total / nhs_security_tests_total * 100",
+                "legendFormat": "Security Test Success Rate",
+                "refId": "A"
+              },
+              {
+                "expr": "nhs_security_tests_failed_total",
+                "legendFormat": "Failed Security Tests",
+                "refId": "B"
+              }
+            ],
+            "gridPos": {"h": 6, "w": 12, "x": 0, "y": 8},
+            "fieldConfig": {
+              "defaults": {
+                "unit": "percent",
+                "thresholds": {
+                  "steps": [
+                    {"color": "red", "value": 0},
+                    {"color": "yellow", "value": 95},
+                    {"color": "green", "value": 99}
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": 5,
+            "title": "Compliance Alerts Status",
+            "type": "table",
+            "targets": [
+              {
+                "expr": "ALERTS{alertname=~\"NHS.*Compliance.*\"}",
+                "legendFormat": "{{alertname}}",
+                "refId": "A",
+                "format": "table"
+              }
+            ],
+            "gridPos": {"h": 6, "w": 12, "x": 12, "y": 8}
+          }
+        ],
+        "time": {
+          "from": "now-6h",
+          "to": "now"
+        },
+        "refresh": "30s"
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: monitoring
+  labels:
+    app: grafana
+    component: monitoring
+    thesis-component: "observability"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+        component: monitoring
+    spec:
+      securityContext:
+        fsGroup: 472
+        runAsUser: 472
+        runAsNonRoot: true
+      containers:
+      - name: grafana
+        image: grafana/grafana:10.2.0
+        ports:
+        - containerPort: 3000
+          name: grafana
+        env:
+        - name: GF_SECURITY_ADMIN_PASSWORD
+          value: "NHSGrafana2024!"
+        - name: GF_INSTALL_PLUGINS
+          value: "grafana-azure-monitor-datasource,grafana-kubernetes-app"
+        - name: GF_SERVER_ROOT_URL
+          value: "http://grafana.monitoring.svc.cluster.local:3000"
+        - name: GF_ANALYTICS_REPORTING_ENABLED
+          value: "false"
+        - name: GF_ANALYTICS_CHECK_FOR_UPDATES
+          value: "false"
+        - name: GF_SECURITY_DISABLE_GRAVATAR
+          value: "true"
+        - name: GF_USERS_DEFAULT_THEME
+          value: "dark"
+        - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
+          value: "/var/lib/grafana/dashboards/thesis/nhs-thesis-objectives.json"
+        volumeMounts:
+        - name: grafana-storage
+          mountPath: /var/lib/grafana
+        - name: grafana-datasources
+          mountPath: /etc/grafana/provisioning/datasources
+          readOnly: true
+        - name: grafana-dashboards-config
+          mountPath: /etc/grafana/provisioning/dashboards
+          readOnly: true
+        - name: grafana-thesis-dashboard
+          mountPath: /var/lib/grafana/dashboards/thesis
+          readOnly: true
+        - name: grafana-compliance-dashboard
+          mountPath: /var/lib/grafana/dashboards/compliance
+          readOnly: true
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "200m"
+        livenessProbe:
+          httpGet:
+            path: /api/health
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          runAsNonRoot: true
+          runAsUser: 472
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: grafana-storage
+        emptyDir: {}
+      - name: grafana-datasources
+        configMap:
+          name: grafana-datasources
+      - name: grafana-dashboards-config
+        configMap:
+          name: grafana-dashboards-config
+      - name: grafana-thesis-dashboard
+        configMap:
+          name: grafana-thesis-dashboard
+      - name: grafana-compliance-dashboard
+        configMap:
+          name: grafana-compliance-dashboard
+      nodeSelector:
+        kubernetes.io/os: linux
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: monitoring
+  labels:
+    app: grafana
+    component: monitoring
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-health-probe-request-path: "/api/health"
+spec:
+  type: LoadBalancer
+  selector:
+    app: grafana
+  ports:
+  - name: grafana
+    port: 3000
+    targetPort: 3000
+    protocol: TCP

@@ -1,0 +1,114 @@
+{
+  "azure_monitor_configuration": {
+    "workspace_id": "${AZURE_WORKSPACE_ID}",
+    "subscription_id": "${AZURE_SUBSCRIPTION_ID}",
+    "resource_group": "${AZURE_RESOURCE_GROUP}",
+    "application_insights": {
+      "instrumentation_key": "${AZURE_APPINSIGHTS_KEY}",
+      "connection_string": "${AZURE_APPINSIGHTS_CONNECTION_STRING}"
+    },
+    "log_analytics": {
+      "workspace_key": "${AZURE_WORKSPACE_KEY}",
+      "custom_log_table": "NHS_Simulation_CL"
+    }
+  },
+  "thesis_objectives_mapping": {
+    "infrastructure_scalability": {
+      "prometheus_metrics": [
+        "nhs_infrastructure_scalability_score",
+        "nhs_cpu_usage_percent", 
+        "nhs_memory_usage_percent",
+        "nhs_disk_usage_percent"
+      ],
+      "azure_queries": [
+        "AppMetrics | where Name == 'nhs_infrastructure_scalability_score'",
+        "AppPerformanceCounters | where CounterName contains 'CPU'"
+      ]
+    },
+    "patient_data_security": {
+      "prometheus_metrics": [
+        "nhs_patient_data_security_score",
+        "nhs_fhir_transactions_total",
+        "nhs_security_tests_passed_total"
+      ],
+      "azure_queries": [
+        "AppMetrics | where Name == 'nhs_patient_data_security_score'",
+        "AppTraces | where Message contains 'FHIR_TRANSACTION'"
+      ]
+    },
+    "automation_effectiveness": {
+      "prometheus_metrics": [
+        "nhs_automation_effectiveness_score",
+        "nhs_security_tests_total",
+        "nhs_system_uptime_seconds"
+      ],
+      "azure_queries": [
+        "AppMetrics | where Name == 'nhs_automation_effectiveness_score'",
+        "AppTraces | where Message contains 'AUTOMATION'"
+      ]
+    },
+    "compliance_monitoring": {
+      "prometheus_metrics": [
+        "nhs_compliance_monitoring_score",
+        "nhs_gdpr_compliance",
+        "nhs_ig_compliance",
+        "nhs_dcb0129_compliance",
+        "nhs_overall_compliance_score"
+      ],
+      "azure_queries": [
+        "AppMetrics | where Name contains 'compliance'",
+        "AppTraces | where Message contains 'COMPLIANCE_FRAMEWORK'"
+      ]
+    },
+    "cloud_native_deployment": {
+      "prometheus_metrics": [
+        "nhs_cloud_native_deployment_score",
+        "nhs_kubernetes_pod_status",
+        "nhs_kubernetes_pod_restarts_total"
+      ],
+      "azure_queries": [
+        "AppMetrics | where Name == 'nhs_cloud_native_deployment_score'",
+        "AppTraces | where Message contains 'KUBERNETES'"
+      ]
+    }
+  },
+  "grafana_integration": {
+    "azure_monitor_datasource": {
+      "type": "grafana-azure-monitor-datasource",
+      "name": "Azure Monitor",
+      "configuration": {
+        "cloudName": "azuremonitor",
+        "tenantId": "${AZURE_TENANT_ID}",
+        "clientId": "${AZURE_CLIENT_ID}",
+        "subscriptionId": "${AZURE_SUBSCRIPTION_ID}",
+        "logAnalyticsDefaultWorkspace": "${AZURE_WORKSPACE_ID}"
+      }
+    },
+    "dashboard_variables": {
+      "am_ds": "Azure Monitor",
+      "sub": "${AZURE_SUBSCRIPTION_ID}",
+      "rg": "${AZURE_RESOURCE_GROUP}",
+      "ns": "microsoft.insights/components",
+      "res": "nhs-simulation-appinsights",
+      "tenant": "${AZURE_TENANT_ID}"
+    }
+  },
+  "custom_metrics_schema": {
+    "thesis_objectives": {
+      "table": "customMetrics",
+      "columns": ["timestamp", "name", "value", "objective", "evidence", "achievement_level"]
+    },
+    "compliance_frameworks": {
+      "table": "customEvents", 
+      "columns": ["timestamp", "name", "framework", "score", "status", "risk_level"]
+    },
+    "healthcare_operations": {
+      "table": "customEvents",
+      "columns": ["timestamp", "name", "operation_type", "fhir_compliant", "patient_count"]
+    },
+    "security_tests": {
+      "table": "customEvents",
+      "columns": ["timestamp", "name", "test_category", "tests_run", "tests_passed", "success_rate"]
+    }
+  }
+}

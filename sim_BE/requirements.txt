@@ -1,0 +1,30 @@
+# NHS Healthcare Infrastructure Simulation Requirements
+# For local testing and development
+
+# Core Framework Dependencies
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.5.0
+
+# HTTP and Async Libraries
+aiohttp>=3.9.0
+requests>=2.31.0
+
+# Data Processing
+numpy>=1.24.0
+pandas>=2.0.0
+
+# System Monitoring
+psutil>=5.9.0
+
+# Azure SDK (optional for local testing)
+azure-identity>=1.15.0
+azure-monitor-query>=1.2.0
+azure-storage-blob>=12.19.0
+
+# Development and Testing
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
+
+# Optional: For enhanced logging and monitoring
+rich>=13.7.0

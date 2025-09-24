@@ -1,0 +1,58 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  # - "first_rules.yml"
+  # - "second_rules.yml"
+
+scrape_configs:
+  # NHS Simulation API metrics
+  - job_name: 'nhs-simulation'
+    static_configs:
+      - targets: ['nhs-simulation:8080']
+    scrape_interval: 30s
+    metrics_path: '/metrics'
+    scrape_timeout: 10s
+    
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # NHS Thesis Objectives specific metrics
+  - job_name: 'nhs-thesis-objectives'
+    static_configs:
+      - targets: ['nhs-simulation:8080']
+    scrape_interval: 15s
+    metrics_path: '/metrics'
+    metric_relabel_configs:
+      # Focus on thesis objective metrics
+      - source_labels: [__name__]
+        regex: 'nhs_thesis_objective_.*'
+        target_label: thesis_metric
+        replacement: 'true'
+      
+      # NHS compliance metrics
+      - source_labels: [__name__]
+        regex: 'nhs_(gdpr|ig|dcb0129|iso27001|cyber_essentials|overall)_compliance.*'
+        target_label: compliance_metric
+        replacement: 'true'
+        
+      # Healthcare operations metrics
+      - source_labels: [__name__]
+        regex: 'nhs_(patient|fhir|clinical|appointment|prescription).*'
+        target_label: healthcare_metric
+        replacement: 'true'
+
+  # System resource monitoring
+  - job_name: 'nhs-system-resources'
+    static_configs:
+      - targets: ['nhs-simulation:8080']
+    scrape_interval: 30s
+    metrics_path: '/metrics'
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'nhs_(cpu|memory|disk|network).*'
+        target_label: resource_metric
+        replacement: 'true'
